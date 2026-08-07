@@ -1,0 +1,813 @@
+Star Wars Trunk Game Build Guide
+
+1. Game Concept
+
+Kids use a Star Wars blaster prop to shoot IR signals at one or more targets mounted in the trunk display. When a target is hit, the system triggers lights, sound effects, scoring, and possibly a droid reaction.
+
+Think:
+
+"Shoot the Imperial targets to help R2 escape."
+
+or
+
+"Hit the Death Star exhaust port before time runs out."
+
+The game should feel like laser tag, but technically it is closer to an IR remote control aimed at custom receivers.
+
+
+2. Core Requirements
+
+Functional requirements
+
+The system should:
+
+1. Detect an intentional IR "shot" from a handheld blaster.
+2. Ignore random ambient IR as much as practical.
+3. Trigger target feedback:
+   - LED flash
+   - sound effect
+   - score increment
+   - optional droid movement or speech
+4. Support multiple targets if desired.
+5. Work outdoors or semi-outdoors at night during trunk-or-treat.
+6. Be repairable and modular.
+7. Be safe for kids at close range.
+8. Be easy to reset between players.
+9. Run from battery or a protected low-voltage power supply.
+10. Avoid Wi-Fi dependency for the basic game.
+
+Non-functional requirements
+
+The Rev A system should favor:
+
+- Reliability over realism
+- Simple wiring over clever networking
+- Physical aiming difficulty over complicated software
+- Modular target boxes so broken pieces can be swapped
+- Low-voltage DC only around the game area
+
+
+3. Recommended Architecture
+
+Best Rev A architecture
+
+Use:
+
+- One ESP32 game controller
+- One or more wired IR target receivers
+- One handheld IR blaster
+- DFPlayer/YX5200 audio module
+- Powered speaker
+- Addressable LEDs or simple status LEDs
+- Optional CyberBrick/droid integration later
+
+Architecture:
+
+[IR Blaster]
+     |
+     | 38 kHz modulated IR signal
+     v
+[IR Receiver Target 1] ----\
+[IR Receiver Target 2] -----+---- [ESP32 Game Controller] ---- [LED Effects]
+[IR Receiver Target 3] ----/              |
+                                          +---- [DFPlayer/YX5200 Audio]
+                                          |
+                                          +---- [Score / Reset Button]
+                                          |
+                                          +---- [Optional Droid Trigger]
+
+This is the architecture I would start with. Do not start with wireless targets unless you have a specific reason. Wired target receivers are simpler, more reliable, and easier to debug when you are standing in a dark parking lot with kids waiting.
+
+
+4. IR Send/Receive Recommendation
+
+Use 38 kHz modulated IR.
+
+Use a common 38 kHz IR receiver module and a blaster that sends a modulated IR code. This is the same basic idea used by TV remotes.
+
+For ESP32 projects, the IRremoteESP8266 library supports sending and receiving IR on ESP8266 and ESP32 using common 940 nm IR LEDs and common demodulating receiver modules such as TSOP-style receivers.
+
+Recommended receiver options
+
+Best-quality receiver:
+
+Use a Vishay TSOP38238 or similar 38 kHz demodulating IR receiver.
+
+Why:
+
+- Reliable
+- Designed for remote-control IR
+- Better behaved than many random cheap modules
+- Easy to use with Arduino/ESP32
+
+The TSOP382 series is intended for IR remote-control systems, and the TSOP38238 variant is the 38 kHz version.
+
+Budget receiver:
+
+Use VS1838B / HX1838-style 38 kHz receiver modules.
+
+Why:
+
+- Cheap
+- Common in Arduino kits
+- Good enough for bench tests and prototypes
+
+My recommendation: buy cheap VS1838B modules for rough testing, but use TSOP38238 or an Adafruit-style receiver breakout for the actual trunk game.
+
+
+5. IR Transmitter / Blaster Recommendation
+
+Basic transmitter
+
+Use:
+
+- 940 nm IR LED
+- NPN transistor or logic-level MOSFET driver
+- Current-limiting resistor
+- ESP32 GPIO output
+- Momentary trigger button
+
+Do not drive the IR LED directly from the ESP32 GPIO for the final blaster. Use the GPIO to drive a transistor/MOSFET, and let the transistor/MOSFET switch the LED current.
+
+Basic circuit:
+
+ESP32 GPIO ---- resistor ---- transistor/MOSFET gate/base
+                                  |
+Battery + ---- resistor ---- IR LED ---- transistor/MOSFET ---- GND
+
+Easier transmitter option
+
+Use an Adafruit High Power Infrared LED Emitter or similar module.
+
+That board already includes a transistor driver, accepts 3 to 5V logic input, and has IR LEDs pre-mounted.
+
+Blaster recommendation
+
+For your project, I would do this:
+
+Rev A blaster:
+
+- ESP32-S3 Super Mini or small Arduino-compatible board
+- Trigger button
+- IR LED emitter module
+- Small LiPo or USB battery bank
+- Optional visible red LED flash
+- Optional sound locally in the blaster later
+
+Rev A signal:
+
+Send one known code repeatedly for 100 to 200 ms per trigger pull.
+
+Example behavior:
+
+Trigger pressed
+  -> send "BLASTER_SHOT" IR code 3 to 5 times
+  -> local muzzle LED flashes
+  -> short cooldown of 300 ms
+
+The receiver does not need to know exactly where the shot came from for Rev A. It just needs to know: "valid blaster shot detected."
+
+
+6. Precision: Yes, IR Is Broad
+
+IR can absolutely be broad. A bare IR LED can flood a whole area, especially indoors or at night. So the precision has to come from a combination of optics, physical shielding, power tuning, and software rules.
+
+How to make IR aiming feel precise
+
+1. Recess the target receiver
+
+Put each IR receiver at the back of a small tube or printed cone.
+
+Front of target
+   |
+   v
+[ small opening ]
+[ black tube / baffle ]
+[ IR receiver at rear ]
+
+This narrows the acceptance angle. The player has to aim more directly into the target.
+
+2. Add a black shroud around the receiver
+
+Use:
+
+- black PLA/PETG
+- black heat shrink tubing
+- black straw
+- small printed barrel
+- black acrylic window
+
+The goal is to block off-axis IR.
+
+3. Reduce transmitter power
+
+Do not make the blaster insanely powerful. For a Halloween game, you want 3 to 10 feet of usable range, not "works from across the parking lot."
+
+4. Use coded signals
+
+The target should only accept your specific IR code, not just any IR flicker. This prevents random remotes, reflections, or sunlight noise from scoring.
+
+5. Add per-target hit cooldown
+
+After a target is hit, ignore additional hits on that target for maybe 500 to 1000 ms.
+
+This prevents one trigger pull from counting five times.
+
+6. Separate targets physically
+
+If you have multiple targets, do not mount them right next to each other unless each receiver is deeply recessed.
+
+7. Angle targets away from each other
+
+A little physical angle between targets helps reduce reflected hits.
+
+
+7. Target Design
+
+Target module
+
+Each target should be a small replaceable module:
+
+[Printed target face]
+[Diffuser or lens]
+[Recessed IR receiver]
+[Hit LED ring or status LED]
+[3-pin connector to controller]
+
+Target wiring
+
+For each IR receiver:
+
+Receiver VCC  -> 3.3V or 5V depending on module
+Receiver GND  -> GND
+Receiver OUT  -> ESP32 GPIO input
+
+Check the specific module pinout. Cheap IR receiver breakout boards do not always use the same pin order as the bare sensor package.
+
+Target mounting
+
+Good options:
+
+- 3D printed target puck with screw holes
+- Velcro to trunk display board
+- Magnets if mounting to metal
+- Zip ties through printed tabs
+- JST connector for quick removal
+
+For your setup, I would use JST connectors or screw terminals so you can remove targets for repair. You already have connector/crimper tooling, so that fits your build style.
+
+
+8. Recommended Number of Targets
+
+Simplest version
+
+One target.
+
+This is best for proving the whole system:
+
+- blaster works
+- receiver works
+- hit detection works
+- LEDs work
+- sound works
+
+Better trunk game version
+
+Three targets.
+
+Example:
+
+1. Stormtrooper target
+2. Imperial control panel
+3. Death Star exhaust port
+
+More advanced version
+
+Five targets with timed rounds.
+
+Example game loop:
+
+Press START
+  -> play intro audio
+  -> light one random target
+  -> wait for valid hit
+  -> play hit sound
+  -> score +1
+  -> light next target
+  -> after 30 seconds, play final score
+
+I would not start above three targets. Three is enough to feel like a real game without making the wiring and debugging annoying.
+
+
+9. Game Controller
+
+Recommended controller
+
+Use an ESP32 as the main game controller.
+
+Why:
+
+- Enough GPIO for multiple targets
+- Can handle LEDs, buttons, and audio triggers
+- Can later support Wi-Fi, web UI, or droid control
+- You already have ESP32 boards
+
+Suggested controller responsibilities
+
+The controller should handle:
+
+- Reading target receiver pins
+- Validating IR code
+- Tracking score
+- Starting/resetting rounds
+- Controlling LEDs
+- Triggering audio
+- Sending optional serial/GPIO commands to droid controller
+
+Suggested GPIO map
+
+Example only:
+
+GPIO 4   -> Target 1 IR receiver OUT
+GPIO 5   -> Target 2 IR receiver OUT
+GPIO 6   -> Target 3 IR receiver OUT
+
+GPIO 10  -> WS2812 / NeoPixel data
+GPIO 12  -> Start button
+GPIO 13  -> Reset/admin button
+
+GPIO 16  -> DFPlayer RX/TX line
+GPIO 17  -> DFPlayer RX/TX line
+
+GPIO 21  -> Optional droid trigger output
+
+Exact pins depend on the specific ESP32 board. Avoid boot-strapping pins unless you have verified they are safe on your module.
+
+
+10. Audio Architecture
+
+You already ordered the YX5200/DFPlayer-style module and small speakers, so use that for Rev A.
+
+Audio module role
+
+The ESP32 tells the audio module which file to play.
+
+Example files:
+
+/0001.mp3  intro: "Help me Obi-Wan..."
+/0002.mp3  blaster shot
+/0003.mp3  target hit
+/0004.mp3  R2 beep
+/0005.mp3  Vader breathing
+/0006.mp3  victory
+/0007.mp3  try again
+
+Important note on amplifier
+
+Some DFPlayer/YX5200 boards can drive a small speaker directly, but if the sound is too quiet for an outdoor trunk setup, add a small amplifier module. For Halloween outdoors, I would assume you may eventually want amplification.
+
+Rev A can test without it. Final trunk version probably benefits from one.
+
+
+11. LED Feedback
+
+Target LEDs
+
+Each target should have a visible hit indicator.
+
+Options:
+
+- Simple 5 mm LED
+- LED ring
+- Small WS2812 ring
+- Diffused strip segment behind target
+
+For Rev A, I would use a simple LED or WS2812 ring around each target.
+
+Main trunk LEDs
+
+Use a short WS2812B strip or rings for:
+
+- attract mode
+- hit flash
+- round start
+- victory animation
+- failure animation
+
+You already have WS2812/FastLED experience, so this part should be familiar.
+
+
+12. Recommended Build Phases
+
+Phase 1: Bench proof
+
+Goal: prove one blaster and one receiver.
+
+Build:
+
+- ESP32 blaster
+- IR LED transmitter
+- One receiver on breadboard
+- Serial monitor prints "hit"
+
+Acceptance test:
+
+Trigger press -> receiver detects valid code -> serial prints HIT
+
+Do this before printing anything.
+
+Phase 2: One target module
+
+Goal: make a physical target.
+
+Build:
+
+- 3D printed target housing
+- recessed IR receiver
+- one status LED
+- wired connector
+- ESP32 game controller
+
+Acceptance test:
+
+Blaster aimed at target -> target LED flashes -> sound plays
+Blaster aimed away -> no hit
+
+Phase 3: Add scoring and audio
+
+Goal: make it feel like a game.
+
+Add:
+
+- start button
+- score counter in code
+- DFPlayer audio
+- 30-second timer
+- hit sound
+- victory sound
+
+Acceptance test:
+
+Start button -> intro sound -> target active -> hits count -> end sound
+
+Phase 4: Three targets
+
+Goal: make it fun.
+
+Add:
+
+- three target modules
+- random active target
+- per-target LEDs
+- target shrouds
+- hit cooldown
+
+Acceptance test:
+
+Only lit target scores
+Wrong target plays miss sound or does nothing
+Game ends after time limit
+
+Phase 5: Droid integration
+
+Goal: add magic.
+
+Add one of:
+
+- ESP32 GPIO trigger to droid
+- UART serial command
+- Wi-Fi command later
+- sound-only droid reactions at first
+
+Example reactions:
+
+Score 3 -> R2 happy beep
+Miss -> sad droid beep
+Game win -> droid spins head / flashes lights
+Vader mode -> breathing sound
+
+Do this after the core game works. The droid is awesome, but it should not be required for the game to function.
+
+
+13. Physical Layout
+
+Recommended trunk layout:
+
+------------------------------------------------
+|                 STAR WARS BACKDROP            |
+|                                               |
+|     [Target 1]       [Target 2]      [Target 3]|
+|                                               |
+|          [Droid / R2 display]                 |
+|                                               |
+|   [Start Button]     [Speaker]     [Score LEDs]|
+------------------------------------------------
+
+Controller box
+
+Make one central electronics box with:
+
+- ESP32 controller
+- power input
+- fuse
+- power switch
+- DFPlayer
+- speaker connector
+- target connectors
+- LED connector
+- reset/start button connectors
+
+Use removable connectors. Future-you will thank past-you.
+
+
+14. Power Architecture
+
+Recommended Rev A power
+
+Use a single 5V power source for:
+
+- ESP32 through 5V/VIN or USB
+- DFPlayer
+- LEDs
+- target receivers
+
+Add:
+
+- inline fuse
+- power switch
+- common ground
+- strain relief
+- removable connectors
+
+Power layout:
+
+5V Power Source
+   |
+ [Fuse]
+   |
+ [Power Switch]
+   |
+   +---- ESP32
+   +---- IR Receivers
+   +---- LED strip/rings
+   +---- DFPlayer/audio
+
+Battery option
+
+For trunk-or-treat, a USB power bank may be enough for controller, receiver, and light duty LEDs.
+
+If you add lots of LEDs or a louder amplifier, use a larger 5V battery/power station or a fused DC supply.
+
+
+15. IR Receiver vs Break-Beam Clarification
+
+There are two different IR ideas that sound similar but behave differently.
+
+IR remote receiver
+
+This is what I recommend for the blaster game.
+
+- Detects coded 38 kHz IR signals
+- Works like a TV remote
+- Lets you identify valid blaster shots
+- Better for "shoot the target"
+
+IR break-beam sensor
+
+This is better for detecting motion or when something crosses a fixed beam. Break-beam sensors use an emitter sending invisible IR to a receiver, where the event is detected when something interrupts the beam.
+
+Break-beam is good for:
+
+- detecting someone reaching into a candy bowl
+- tripwire effects
+- doorway trigger
+- detecting droid proximity in a controlled spot
+
+Break-beam is not the best primary mechanism for a blaster target.
+
+
+16. Recommended Parts
+
+IR blaster
+
+- ESP32-S3 Super Mini or small ESP32 board
+- 940 nm IR LED or Adafruit high-power IR emitter board
+- NPN transistor or logic-level MOSFET if using a bare LED
+- Trigger button
+- Current-limiting resistor
+- Small visible LED for muzzle flash
+- Battery holder or USB power bank
+- Printed blaster shell or printed insert for an existing prop
+
+Target receiver
+
+- TSOP38238 receiver, Adafruit IR receiver breakout, or VS1838B module
+- 3D printed target housing
+- Black receiver shroud/tube
+- JST connector or screw terminal
+- LED ring or status LED
+- Optional diffuser
+
+Game controller
+
+- ESP32 board
+- DFPlayer/YX5200 module
+- microSD card
+- Small speaker
+- Optional amplifier
+- WS2812B strip or rings
+- Start button
+- Reset/admin button
+- Fuse
+- Power switch
+- Enclosure
+- Connector blocks
+
+
+17. Software Requirements
+
+Blaster firmware
+
+The blaster should:
+
+- Sleep or idle until trigger is pressed
+- Send a fixed IR code several times
+- Flash a visible LED
+- Debounce the trigger
+- Enforce a short cooldown
+
+Target/game controller firmware
+
+The controller should:
+
+- Initialize IR receivers
+- Decode only approved IR code
+- Track active target
+- Track score
+- Handle start/reset button
+- Play audio
+- Run LED animations
+- Apply hit cooldown
+- Ignore hits when game is inactive
+
+Suggested game states:
+
+ATTRACT
+READY
+COUNTDOWN
+PLAYING
+HIT_FEEDBACK
+ROUND_OVER
+ERROR
+
+Suggested hit logic:
+
+if gameState == PLAYING:
+    if receivedCode == BLASTER_CODE:
+        if targetIsActive:
+            if cooldownExpired:
+                score += 1
+                playHitSound()
+                flashTarget()
+                chooseNextTarget()
+
+
+18. Safety Notes
+
+IR is invisible, so do not treat it casually just because it looks like "nothing is happening."
+
+For a kid-facing game:
+
+- Do not use laser diodes.
+- Do not use unnecessarily high-power IR emitters.
+- Do not aim high-power IR directly at faces.
+- Keep the blaster power modest.
+- Design the game range for a few feet, not maximum distance.
+- Use low-voltage DC only.
+- Fuse the main power input.
+- Secure all wiring so kids cannot yank live connections loose.
+
+This is another reason I like a modest 38 kHz IR remote-style system instead of lasers.
+
+
+19. Recommended MVP
+
+This is the version I would actually build first:
+
+MVP hardware
+
+- One ESP32 game controller
+- One handheld ESP32 IR blaster
+- One TSOP38238 or Adafruit IR receiver target
+- One WS2812 ring or small LED behind the target
+- One DFPlayer/YX5200 sound module
+- One speaker
+- One start/reset button
+- 5V fused power
+
+MVP gameplay:
+
+Press start
+Vader breathing plays
+Target lights up
+Kid shoots target
+Target flashes
+Blaster sound plays
+R2 beep plays
+Score increments
+After 5 hits, victory sound plays
+
+That is enough to be magical.
+
+
+20. Rev B Ideas
+
+After MVP works:
+
+- Three targets
+- Active target randomization
+- Timed 30-second rounds
+- Difficulty modes
+- Droid reaction output
+- Web dashboard
+- OLED score display
+- Physical seven-segment display
+- RFID/NFC player badges
+- Blaster reload button
+- Team Rebel vs Empire mode
+- Hidden "Vader mode"
+- Candy dispenser trigger
+
+I would not add these until the one-target version is rock solid.
+
+
+21. Biggest Risks
+
+Risk 1: IR too broad
+
+Mitigation:
+
+- Recess receiver
+- Add shroud
+- Reduce transmitter power
+- Use coded signal
+- Increase distance between targets
+
+Risk 2: Outdoor interference
+
+Mitigation:
+
+- Use 38 kHz demodulating receivers
+- Avoid direct sunlight
+- Mount targets in shade or inside trunk backdrop
+- Validate specific IR codes only
+
+Risk 3: Wiring mess
+
+Mitigation:
+
+- Central controller box
+- JST/screw terminal connectors
+- Label every connector
+- One target module per cable
+
+Risk 4: Too many features
+
+Mitigation:
+
+- One target first
+- Audio second
+- Three targets third
+- Droid integration last
+
+This is the classic ADHD trap on this project: the cool version is huge. The smart version is one target that works every time.
+
+
+22. Strong Recommendation
+
+Build it in this order:
+
+1. One blaster, one receiver, serial "HIT"
+2. One physical target with shroud
+3. Add hit LED
+4. Add sound
+5. Add start/reset/game states
+6. Add two more targets
+7. Add droid reactions
+
+The core technical decision is:
+
+Use 38 kHz coded IR, not lasers, not raw light sensing, and not break-beam for the blaster mechanic.
+
+For parts, use:
+
+- IR receiver: TSOP38238 or Adafruit 38 kHz IR receiver breakout
+- IR emitter: Adafruit high-power IR emitter board for fastest success, or bare 940 nm IR LED with transistor/MOSFET for custom blaster integration
+- Controller: ESP32
+- Audio: DFPlayer/YX5200
+- Targets: 3D printed shrouded modules with removable connectors
+
+Questions before turning this into a wiring diagram:
+
+1. How many targets do you want for Rev A?
+2. Do you want the blaster to contain its own microcontroller or be a dumb trigger/IR LED circuit?
